@@ -224,7 +224,7 @@ class FloatingWebViewService : Service() {
             }
         )
 
-        val edgeSize = dp(50)
+        val edgeSize = dp(20)
         
         val topEdge = makeEdgeDragger()
         windowContainer.addView(topEdge, FrameLayout.LayoutParams(
