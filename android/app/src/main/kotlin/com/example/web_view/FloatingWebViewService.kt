@@ -25,10 +25,20 @@ import android.widget.LinearLayout
 class FloatingWebViewService : Service() {
 
     private lateinit var windowManager: WindowManager
-    private lateinit var windowContainer: LinearLayout
+    private lateinit var windowContainer: FrameLayout
     private lateinit var webView: WebView
     private lateinit var layoutParams: WindowManager.LayoutParams
     private var isAttached = false
+
+
+    private var isMinimized = false
+    private lateinit var pinBtn: ImageButton
+    
+
+    private var originalWidth = 0
+    private var originalHeight = 0
+    private var originalX = 0
+    private var originalY = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -70,6 +80,15 @@ class FloatingWebViewService : Service() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
+    private fun getStatusBarHeight(): Int {
+        var result = 0
+        val resourceId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (resourceId > 0) {
+            result = resources.getDimensionPixelSize(resourceId)
+        }
+        return result
+    }
+
     private fun setFocusable(focusable: Boolean) {
         if (!isAttached) return
         val nf = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -83,8 +102,10 @@ class FloatingWebViewService : Service() {
         val windowWidth = (screenWidth * 0.9).toInt()
         val windowHeight = (screenHeight * 0.75).toInt()
 
-        windowContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        originalWidth = windowWidth
+        originalHeight = windowHeight
+
+        windowContainer = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 cornerRadius = dp(18).toFloat()
                 setColor(0xFF1E1E2E.toInt())
@@ -92,7 +113,7 @@ class FloatingWebViewService : Service() {
             clipToOutline = true
             elevation = dp(12).toFloat()
         }
-
+        
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -126,20 +147,55 @@ class FloatingWebViewService : Service() {
         }
         topBar.addView(backBtn)
 
+
+        pinBtn = makeCircleButton(
+            android.R.drawable.ic_menu_sort_by_size,
+            0xFF5D5D8A.toInt()
+        )
+        pinBtn.setImageResource(android.R.drawable.ic_menu_revert)
+        
+        pinBtn.setOnClickListener {
+            if (!isMinimized) {
+
+                originalWidth = layoutParams.width
+                originalHeight = layoutParams.height
+                originalX = layoutParams.x
+                originalY = layoutParams.y
+                
+
+                webView.visibility = View.GONE
+                
+
+                val topBarHeight = dp(56)
+                layoutParams.height = topBarHeight
+                windowManager.updateViewLayout(windowContainer, layoutParams)
+                
+                isMinimized = true
+                pinBtn.setImageResource(android.R.drawable.ic_menu_crop)
+            } else {
+
+                layoutParams.width = originalWidth
+                layoutParams.height = originalHeight
+                layoutParams.x = originalX
+                layoutParams.y = originalY
+                
+
+                webView.visibility = View.VISIBLE
+                windowManager.updateViewLayout(windowContainer, layoutParams)
+                
+                isMinimized = false
+                pinBtn.setImageResource(android.R.drawable.ic_menu_revert)
+            }
+        }
+        topBar.addView(pinBtn)
+
+
         val closeBtn = makeCircleButton(
             android.R.drawable.ic_menu_close_clear_cancel,
             0xFFE5484D.toInt()
         )
         closeBtn.setOnClickListener { stopSelf() }
         topBar.addView(closeBtn)
-
-        windowContainer.addView(
-            topBar,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        )
 
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -156,14 +212,50 @@ class FloatingWebViewService : Service() {
             false
         }
 
+
+        val topBarHeight = dp(56)
         windowContainer.addView(
             webView,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            ).apply {
+                topMargin = topBarHeight
+            }
+        )
+
+        val edgeSize = dp(50)
+        
+        val topEdge = makeEdgeDragger()
+        windowContainer.addView(topEdge, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, edgeSize, Gravity.TOP
+        ))
+
+        val bottomEdge = makeEdgeDragger()
+        windowContainer.addView(bottomEdge, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, edgeSize, Gravity.BOTTOM
+        ))
+
+        val leftEdge = makeEdgeDragger()
+        windowContainer.addView(leftEdge, FrameLayout.LayoutParams(
+            edgeSize, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START
+        ))
+
+        val rightEdge = makeEdgeDragger()
+        windowContainer.addView(rightEdge, FrameLayout.LayoutParams(
+            edgeSize, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END
+        ))
+
+
+        windowContainer.addView(
+            topBar,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP
             )
         )
+
 
         layoutParams = WindowManager.LayoutParams(
             windowWidth,
@@ -179,7 +271,7 @@ class FloatingWebViewService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = (screenWidth - windowWidth) / 2
-            y = (screenHeight - windowHeight) / 2
+            y = getStatusBarHeight() + dp(60)
             softInputMode =
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
@@ -187,6 +279,13 @@ class FloatingWebViewService : Service() {
 
         windowManager.addView(windowContainer, layoutParams)
         isAttached = true
+    }
+
+    private fun makeEdgeDragger(): View {
+        val edgeView = View(this)
+        edgeView.setBackgroundColor(Color.TRANSPARENT)
+        edgeView.setOnTouchListener(makeDragListener())
+        return edgeView
     }
 
     private fun makeCircleButton(iconRes: Int, bgColor: Int): ImageButton {
@@ -227,8 +326,22 @@ class FloatingWebViewService : Service() {
                     val dy = (event.rawY - initialTouchY).toInt()
                     if (Math.abs(dx) > 10 || Math.abs(dy) > 10) isDragging = true
                     if (isDragging) {
-                        layoutParams.x = initialX + dx
-                        layoutParams.y = initialY + dy
+                        val minVisible = dp(45)
+                        val screenWidth = resources.displayMetrics.widthPixels
+                        val screenHeight = resources.displayMetrics.heightPixels
+                        val windowWidth = layoutParams.width
+                        val windowHeight = layoutParams.height
+
+                        val minX = -windowWidth + minVisible
+                        val maxX = screenWidth - minVisible
+                        val minY = getStatusBarHeight()
+                        val maxY = screenHeight - minVisible
+
+                        val newX = (initialX + dx).coerceIn(minX, maxX)
+                        val newY = (initialY + dy).coerceIn(minY, maxY)
+
+                        layoutParams.x = newX
+                        layoutParams.y = newY
                         windowManager.updateViewLayout(windowContainer, layoutParams)
                     }
                     true
