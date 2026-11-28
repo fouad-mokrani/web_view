@@ -8,6 +8,8 @@ A Flutter application that allows you to open any website in a floating, draggab
 - Smart Keyboard Handling: The soft keyboard works perfectly when typing in web pages.
 - Custom Controls: Includes Back and Close buttons, plus a drag handle.
 - Beautiful UI: A modern, clean, and user-friendly interface.
+- Minimize Feature: Pin the window to the center and minimize it to just the top bar.
+- Edge Dragging: Drag the floating window from any of its 4 borders.
 
 ## 🛠️ Built With
 - [Flutter](https://flutter.dev/) - UI Framework
